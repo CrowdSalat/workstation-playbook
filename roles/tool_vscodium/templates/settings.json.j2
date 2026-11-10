@@ -1,5 +1,7 @@
+{% set terminal_mode = tool_vscodium_terminal_mode | default('auto') %}
+{% set use_toolbox = terminal_mode == 'toolbox' or (terminal_mode == 'auto' and toolbox_name is defined) %}
 {
-{% if ansible_facts['system'] == 'Linux' and toolbox_name is defined %}
+{% if ansible_facts['system'] == 'Linux' and use_toolbox %}
   "terminal.integrated.profiles.linux": {
     "Toolbox (host-spawn)": {
       "path": "flatpak-spawn",
@@ -7,6 +9,16 @@
     }
   },
   "terminal.integrated.defaultProfile.linux": "Toolbox (host-spawn)",
+  "terminal.integrated.automationProfile.linux": "Toolbox (host-spawn)",
+{% elif ansible_facts['system'] == 'Linux' and terminal_mode != 'sandbox' %}
+  "terminal.integrated.profiles.linux": {
+    "Host (flatpak-spawn)": {
+      "path": "flatpak-spawn",
+      "args": ["--host", "--env=TERM=xterm-256color", "--env=TERM_PROGRAM=vscode", "--env=COLORTERM=truecolor", "bash"]
+    }
+  },
+  "terminal.integrated.defaultProfile.linux": "Host (flatpak-spawn)",
+  "terminal.integrated.automationProfile.linux": "Host (flatpak-spawn)",
 {% else %}
   "terminal.integrated.defaultProfile.linux": "bash",
 {% endif %}

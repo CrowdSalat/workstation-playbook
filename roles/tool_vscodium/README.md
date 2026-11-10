@@ -34,6 +34,13 @@ Installs and configures VSCodium with Microsoft VS Marketplace support.
 # Manage settings.json via Ansible (will overwrite manual changes)
 tool_vscodium_manage_settings: true
 
+# Integrated terminal environment for the Linux (Flatpak) build:
+#   auto    - toolbox container when the toolbox layer is active, host shell otherwise
+#   host    - always spawn a host shell outside the flatpak sandbox
+#   toolbox - always spawn a toolbox container outside the flatpak sandbox
+#   sandbox - keep the sandboxed shell
+tool_vscodium_terminal_mode: auto
+
 # Extensions to install from Microsoft VS Marketplace
 tool_vscodium_extensions:
   - stuart.unique-window-colors
@@ -47,6 +54,32 @@ tool_vscodium_extensions:
 Manual edits to `settings.json` are overwritten on the next playbook run
 (if `tool_vscodium_manage_settings: true`).
 
+### Integrated terminal (Linux / Flatpak)
+
+The Flatpak build starts its integrated terminal inside the sandbox, where
+`PATH` is limited to `/app/bin:/usr/bin` — no starship, no `mise` shims, no
+`oci`, no host sockets. `tool_vscodium_terminal_mode` selects the terminal
+profile:
+
+| Mode       | Profile                 | Spawn                                            |
+| ---------- | ----------------------- | ------------------------------------------------ |
+| `auto`     | toolbox if enabled, else host | `flatpak-spawn --host ...`                |
+| `host`     | `Host (flatpak-spawn)`  | `flatpak-spawn --host ... bash`                  |
+| `toolbox`  | `Toolbox (host-spawn)`  | `flatpak-spawn --host toolbox run <name> bash`   |
+| `sandbox`  | `bash`                  | default sandboxed shell                          |
+
+`flatpak-spawn --host` runs on the host, so the terminal inherits the host
+login session environment (host `PATH`, `XDG_RUNTIME_DIR`, `DOCKER_HOST`).
+It does **not** inherit the calling environment, so `TERM`, `TERM_PROGRAM`,
+and `COLORTERM` are passed explicitly. The host shell is interactive (the pty
+is forwarded), so `~/.bashrc` — and therefore the starship prompt — is sourced.
+
+Both `terminal.integrated.defaultProfile.linux` and
+`terminal.integrated.automationProfile.linux` are set, so tasks and other
+automation also run outside the sandbox.
+
+Requires the `org.freedesktop.Flatpak` session bus permission; the upstream
+`com.vscodium.codium` Flatpak already grants it.
 
 ## Extension Management
 

@@ -2,6 +2,13 @@
 # Manage VSCodium settings via Ansible (will overwrite manual changes)
 tool_vscodium_manage_settings: true
 
+# Integrated terminal environment for the Linux (Flatpak) build:
+#   auto    - toolbox container when the toolbox layer is active, host shell otherwise
+#   host    - always spawn a host shell outside the flatpak sandbox
+#   toolbox - always spawn a toolbox container outside the flatpak sandbox
+#   sandbox - keep the sandboxed shell
+tool_vscodium_terminal_mode: auto
+
 # Extensions to install
 # Simple format for extensions available in configured registry:
 #   - publisher.extension-name
