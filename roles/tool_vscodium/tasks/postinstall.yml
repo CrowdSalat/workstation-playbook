@@ -1,4 +1,8 @@
 ---
+- name: Set platform-specific config directory
+  ansible.builtin.set_fact:
+    _vscodium_config_dir: "{{ _vscodium_config_dir_macos if ansible_facts['system'] == 'Darwin' else _vscodium_config_dir_linux }}"
+
 - name: Ensure VSCodium config directory exists
   ansible.builtin.file:
     path: "{{ _vscodium_config_dir }}"
@@ -12,21 +16,50 @@
     mode: "0644"
   when: tool_vscodium_manage_settings
 
-- name: Set platform-specific product.json path
+- name: Locate the Flatpak installation directory
+  ansible.builtin.command:
+    cmd: flatpak info --show-location "{{ _vscodium_flatpak_id }}"
+  register: _vscodium_flatpak_location
+  changed_when: false
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Find the bundled product.json in the Flatpak installation
+  ansible.builtin.find:
+    paths: "{{ _vscodium_flatpak_location.stdout }}/files"
+    patterns: "product.json"
+    file_type: file
+    recurse: true
+  register: _vscodium_product_json_candidates
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Set the bundled product.json path
   ansible.builtin.set_fact:
-    _vscodium_product_json_path: "{{ _vscodium_product_json_macos if ansible_facts['system'] == 'Darwin' else _vscodium_product_json_linux }}"
+    _vscodium_product_json_path: >-
+      {{ _vscodium_product_json_macos if ansible_facts['system'] == 'Darwin'
+         else (_vscodium_product_json_candidates.files
+               | selectattr('path', 'search', 'resources/app/product\.json$')
+               | map(attribute='path') | list | first) }}
+  when: >-
+    (ansible_facts['system'] == 'Darwin')
+    or (_vscodium_product_json_candidates.files | default([]) | length > 0)
 
-- name: Ensure product.json directory exists
-  ansible.builtin.file:
-    path: "{{ _vscodium_product_json_path | dirname }}"
-    state: directory
-    mode: "0755"
+- name: Read the bundled product.json
+  ansible.builtin.slurp:
+    src: "{{ _vscodium_product_json_path }}"
+  register: _vscodium_bundled_product_json
+  when: _vscodium_product_json_path is defined
 
-- name: Enable Microsoft VS Marketplace in VSCodium
+- name: Read the marketplace configuration
+  ansible.builtin.slurp:
+    src: "{{ role_path }}/files/product.json"
+  register: _vscodium_marketplace_config
+
+- name: Enable the Microsoft extension marketplace in the bundled product.json
   ansible.builtin.copy:
-    src: product.json
     dest: "{{ _vscodium_product_json_path }}"
     mode: "0644"
+    content: "{{ (_vscodium_bundled_product_json.content | b64decode | from_json) | combine(_vscodium_marketplace_config.content | b64decode | from_json) | to_nice_json(indent=2) }}"
+  when: _vscodium_bundled_product_json is not skipped
 
 - name: Define extension installation command
   ansible.builtin.set_fact:

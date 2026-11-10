@@ -43,7 +43,10 @@ tool_vscodium_extensions:
 
 ### Settings File
 
-Edit `files/settings.json` to customize VSCodium settings. Changes will be applied on next playbook run (if `tool_vscodium_manage_settings: true`).
+`templates/settings.json.j2` is rendered into the VSCodium config directory.
+Manual edits to `settings.json` are overwritten on the next playbook run
+(if `tool_vscodium_manage_settings: true`).
+
 
 ## Extension Management
 
@@ -58,11 +61,18 @@ The Ansible extension list ensures baseline extensions are present, but you can 
 ## Platform-Specific Behavior
 
 ### Linux (Flatpak)
-- Config: `~/.config/VSCodium/User/`
-- Product.json: `~/.var/app/com.vscodium.codium/config/VSCodium/product.json`
+- Config: `~/.var/app/com.vscodium.codium/config/VSCodium/User/`
+  (Flatpak redirects `XDG_CONFIG_HOME` to the app instance directory, so the
+  app ignores `~/.config/VSCodium/`)
+- Product.json: `<flatpak install location>/files/share/codium/resources/app/product.json`
+  (the gallery is merged into the bundled file; the app reads `product.json`
+  from its installation, not from the user config directory)
+
+A `flatpak update` replaces the installation directory and therefore reverts
+the marketplace patch. The role re-applies it on every run.
 
 ### macOS (Homebrew)
-- Config: `~/.config/VSCodium/User/`
+- Config: `~/Library/Application Support/VSCodium/User/`
 - Product.json: `/Applications/VSCodium.app/Contents/Resources/app/product.json`
 
 ## Changes from Previous Version
