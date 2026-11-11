@@ -21,5 +21,7 @@ Host openshift
   IdentitiesOnly yes
 
 Host oracle-vls
+  HostNamet: 130.61.145.210
+  User opc
   IdentityFile ~/.ssh/id_ed25519_oracle-vls
   IdentitiesOnly yes
