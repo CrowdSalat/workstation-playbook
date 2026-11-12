@@ -8,10 +8,11 @@
 #                                      of the project injected. The token stays
 #                                      in the child process environment.
 #
-# The credentials live in one file, ~/.config/infisical/auth.env, written by
-# hand and never touched by the playbook. The client id and the client secret
-# are handed to the CLI through the environment, so they never appear in a
-# command line, in the shell history, or in the repository.
+# The credentials live in ~/.config/infisical/auth.env, written by hand and
+# never touched by the playbook. The project and the environment live in
+# ~/.config/infisical/project.env, which the playbook owns. The client id and
+# the client secret are handed to the CLI through the environment, so they
+# never appear in a command line, in the shell history, or in the repository.
 
 # Resolve the infisical binary.
 #
@@ -70,38 +71,89 @@ _infisical_check_mode() {
   return 0
 }
 
-# Read a KEY=value setting from the auth file.
+# Read a KEY=value setting from the first file that has it.
 #
-# The file is a list of KEY=value lines. The value is everything after the
+# The files are lists of KEY=value lines. The value is everything after the
 # first '=', so a secret may contain '='. One layer of matching quotes is
-# stripped. The file is parsed, not sourced, so a line can never run a command.
+# stripped. The files are parsed, not sourced, so a line can never run a
+# command.
 _infisical_setting() {
   local key="$1"
-  local file="$2"
-  local line value
+  shift
 
-  [ -f "${file}" ] || return 1
+  local file line value
 
-  while IFS= read -r line || [ -n "${line}" ]; do
-    case "${line}" in
-      "${key}"=*)
-        value="${line#"${key}"=}"
-        case "${value}" in
-          \"*\") value="${value#\"}"; value="${value%\"}" ;;
-          \'*\') value="${value#\'}"; value="${value%\'}" ;;
-        esac
-        printf '%s' "${value}"
-        return 0
-        ;;
-    esac
-  done <"${file}"
+  for file in "$@"; do
+    [ -f "${file}" ] || continue
+
+    while IFS= read -r line || [ -n "${line}" ]; do
+      case "${line}" in
+        "${key}"=*)
+          value="${line#"${key}"=}"
+          case "${value}" in
+            \"*\") value="${value#\"}"; value="${value%\"}" ;;
+            \'*\') value="${value#\'}"; value="${value%\'}" ;;
+          esac
+          printf '%s' "${value}"
+          return 0
+          ;;
+      esac
+    done <"${file}"
+  done
 
   return 1
 }
 
+# Resolve a project slug to the project id.
+#
+# INFISICAL_PROJECT_ID is a project id: the API looks the project up by id
+# and does not resolve a slug, while `secrets-manager projects get` takes
+# either. A slug is therefore looked up here, and the result is cached, since
+# the id of a project does not change.
+_infisical_resolve_project() {
+  local bin="$1"
+  local token="$2"
+  local value="$3"
+  local cache="$4"
+
+  local cached_slug cached_id json id
+
+  case "${value}" in
+    *-*-*-*-*)
+      printf '%s' "${value}"
+      return 0
+      ;;
+  esac
+
+  if [ -r "${cache}" ]; then
+    read -r cached_slug cached_id <"${cache}" || true
+    if [ "${cached_slug}" = "${value}" ] && [ -n "${cached_id}" ]; then
+      printf '%s' "${cached_id}"
+      return 0
+    fi
+  fi
+
+  json="$(INFISICAL_TOKEN="${token}" "${bin}" secrets-manager projects get "${value}" --output json --silent)" || return 1
+
+  # The project object carries its own id ahead of the ids of its
+  # environments, so the first id in the response is the project's.
+  id="$(printf '%s' "${json}" |
+    grep -oE '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}' |
+    head -1)"
+  [ -n "${id}" ] || return 1
+
+  mkdir -p "$(dirname "${cache}")" 2>/dev/null || true
+  (umask 077 && printf '%s %s\n' "${value}" "${id}" >"${cache}") 2>/dev/null || true
+
+  printf '%s' "${id}"
+}
+
 infisical-login-run() {
-  local auth_file="${INFISICAL_AUTH_FILE:-${HOME}/.config/infisical/auth.env}"
-  local bin token client_id client_secret project_id environment domain
+  local conf_dir="${INFISICAL_CONF_DIR:-${HOME}/.config/infisical}"
+  local auth_file="${INFISICAL_AUTH_FILE:-${conf_dir}/auth.env}"
+  local project_file="${INFISICAL_PROJECT_FILE:-${conf_dir}/project.env}"
+  local cache_file="${INFISICAL_PROJECT_CACHE:-${HOME}/.cache/infisical/project-id}"
+  local bin token client_id client_secret project environment domain project_id
 
   bin="$(_infisical_resolve_binary)" || {
     printf 'infisical-login-run: the infisical binary was not found\n' >&2
@@ -115,8 +167,10 @@ infisical-login-run() {
 
   _infisical_check_mode "${auth_file}" || return 1
 
-  client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}")" || client_id=""
-  client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}")" || client_secret=""
+  # The credentials file comes first, so a value set there overrides the one
+  # the playbook manages.
+  client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${project_file}")" || client_id=""
+  client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${project_file}")" || client_secret=""
 
   # Check the values before calling out: three failed logins lock the machine
   # identity out for five minutes.
@@ -126,9 +180,14 @@ infisical-login-run() {
     return 1
   fi
 
-  project_id="$(_infisical_setting INFISICAL_PROJECT_ID "${auth_file}")" || project_id=""
-  environment="$(_infisical_setting INFISICAL_ENVIRONMENT "${auth_file}")" || environment=""
-  domain="$(_infisical_setting INFISICAL_DOMAIN "${auth_file}")" || domain=""
+  project="$(_infisical_setting INFISICAL_PROJECT_ID "${auth_file}" "${project_file}")" || project=""
+  environment="$(_infisical_setting INFISICAL_ENVIRONMENT "${auth_file}" "${project_file}")" || environment=""
+  domain="$(_infisical_setting INFISICAL_DOMAIN "${auth_file}" "${project_file}")" || domain=""
+
+  if [ -z "${project}" ]; then
+    printf 'infisical-login-run: set INFISICAL_PROJECT_ID in %s\n' "${project_file}" >&2
+    return 1
+  fi
 
   # Universal auth: the client id and the client secret are long-lived, the
   # access token they buy is short-lived, so the token is minted fresh on every
@@ -147,11 +206,17 @@ infisical-login-run() {
     return 1
   fi
 
+  project_id="$(_infisical_resolve_project "${bin}" "${token}" "${project}" "${cache_file}")" || {
+    printf 'infisical-login-run: could not resolve the project "%s"; give its id in %s instead\n' \
+      "${project}" "${project_file}" >&2
+    return 1
+  }
+
   # The CLI reads these from the environment, so `infisical run` finds the
   # project and the environment without any extra flag.
   if [ "$#" -eq 0 ]; then
     export INFISICAL_TOKEN="${token}"
-    if [ -n "${project_id}" ]; then export INFISICAL_PROJECT_ID="${project_id}"; fi
+    export INFISICAL_PROJECT_ID="${project_id}"
     if [ -n "${environment}" ]; then export INFISICAL_ENVIRONMENT="${environment}"; fi
     if [ -n "${domain}" ]; then export INFISICAL_DOMAIN="${domain}"; fi
     return 0
@@ -161,7 +226,7 @@ infisical-login-run() {
   # with it, instead of sitting in the shell environment.
   (
     export INFISICAL_TOKEN="${token}"
-    if [ -n "${project_id}" ]; then export INFISICAL_PROJECT_ID="${project_id}"; fi
+    export INFISICAL_PROJECT_ID="${project_id}"
     if [ -n "${environment}" ]; then export INFISICAL_ENVIRONMENT="${environment}"; fi
     if [ -n "${domain}" ]; then export INFISICAL_DOMAIN="${domain}"; fi
     exec "${bin}" run "$@"

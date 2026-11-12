@@ -29,6 +29,14 @@
     path: "{{ tool_developer_infisical_dir }}/auth.env"
     mode: '0600'
 
+# The project and the environment are playbook policy, not credentials, so
+# this file is managed rather than hand-written.
+- name: Write the Infisical project and environment
+  ansible.builtin.template:
+    src: infisical-project.env.j2
+    dest: "{{ tool_developer_infisical_dir }}/project.env"
+    mode: '0644'
+
 - name: Ensure the local libexec directory exists
   ansible.builtin.file:
     path: "{{ tool_developer_libexec_dir }}"
@@ -63,9 +71,12 @@
         1. In Infisical, open Access Control -> Machine Identities, create an
            identity with the Universal Auth method, and add it to the project
            it should read secrets from. One identity per host is the rule.
-        2. Fill in the client id, the client secret, and the project id in:
+        2. Fill in the client id and the client secret in:
              {{ tool_developer_infisical_dir }}/auth.env
            The playbook creates that file and never overwrites it.
+
+      The project ({{ tool_developer_infisical_project }}) and the environment
+      ({{ tool_developer_infisical_environment }}) are set by the playbook.
 
       Then, in a shell:
         infisical-login-run              log in and export INFISICAL_TOKEN

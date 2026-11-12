@@ -41,13 +41,19 @@ to a `package_manager_*` role; it is the self-contained mise setup.
 
 ## Infisical machine identity
 
-The credentials live in one file, `~/.config/infisical/auth.env`, written by
-hand and never touched by the playbook. The playbook creates it, keeps its
-mode at 0600, and installs the helper that reads it.
+Two files under `~/.config/infisical`, with one owner each:
 
 ```
-~/.config/infisical/auth.env            client id, secret, project id, env
-~/.local/libexec/infisical-login-run.sh the shell helper
+~/.config/infisical/auth.env      client id and client secret - written by hand
+~/.config/infisical/project.env   project and environment - owned by the playbook
+```
+
+`auth.env` is created once and never overwritten, so the client secret is
+never a play variable, never in the repository, and never on a command line.
+`project.env` is rewritten on every run from the role variables.
+
+```
+~/.local/libexec/infisical-login-run.sh   the shell helper
 ```
 
 The rc files get one line that sources the helper, which defines:
@@ -68,6 +74,12 @@ command, and it is refused outright when it is group- or world-readable.
 
 Notes:
 
+- `INFISICAL_PROJECT_ID` may be a slug or an id. The API looks a project up
+  by id and does not resolve a slug, so the helper resolves a slug with
+  `secrets-manager projects get` and caches the result in
+  `~/.cache/infisical/project-id`. The id of a project does not change, so
+  that costs one extra call, once.
+- The environment is a slug, not a display name.
 - The client id and the client secret are long-lived; the access token they
   buy is short-lived and is minted fresh on every call, so nothing has to be
   restarted when a token expires.
@@ -89,10 +101,12 @@ Notes:
 
 Infisical machine identity:
 
-| Variable                        | Default                                     | Description                              |
-| ------------------------------- | ------------------------------------------- | ---------------------------------------- |
-| `tool_developer_infisical_dir` | `{{ tool_developer_home }}/.config/infisical` | Where the credentials file lives.       |
-| `tool_developer_libexec_dir`   | `{{ tool_developer_home }}/.local/libexec`  | Where the shell helper is installed.     |
+| Variable                             | Default                                     | Description                            |
+| ------------------------------------ | ------------------------------------------- | -------------------------------------- |
+| `tool_developer_infisical_dir`       | `{{ tool_developer_home }}/.config/infisical` | Where the Infisical files live.        |
+| `tool_developer_infisical_project`   | `workstation`                               | Project slug or id to read secrets from. |
+| `tool_developer_infisical_environment` | `development`                             | Environment slug to read secrets from.  |
+| `tool_developer_libexec_dir`         | `{{ tool_developer_home }}/.local/libexec`  | Where the shell helper is installed.    |
 
 ## The mise integration model (gist of the design discussion)
 
