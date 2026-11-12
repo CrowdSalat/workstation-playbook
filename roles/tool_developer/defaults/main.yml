@@ -34,10 +34,17 @@ tool_developer_pi_extensions:
 # line.
 tool_developer_infisical_dir: "{{ tool_developer_home }}/.config/infisical"
 
-# The project the machine identity reads secrets from, and the environment it
-# reads them from. The project may be a slug or an id; the API takes an id, so
-# the helper resolves a slug to its id once and caches the result. The
-# environment is a slug, not a display name.
+# The Infisical instance, the project the machine identity reads secrets
+# from, and the environment it reads them from.
+#
+# The instance is the base URL of the instance, not the API path: the CLI
+# appends /api itself. EU Cloud is https://eu.infisical.com, US Cloud is
+# https://app.infisical.com.
+#
+# The project may be a slug or an id; the API takes an id, so the helper
+# resolves a slug to its id once and caches the result. The environment is a
+# slug, not a display name.
+tool_developer_infisical_domain: https://eu.infisical.com
 tool_developer_infisical_project: f34cad46-f68d-4652-b79d-f5e6a7bf17f6
 tool_developer_infisical_environment: dev
 

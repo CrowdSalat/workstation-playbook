@@ -28,13 +28,20 @@
     path: "{{ tool_developer_infisical_dir }}/auth.env"
     mode: '0600'
 
-# The project and the environment are playbook policy, not credentials, so
-# this file is managed rather than hand-written.
-- name: Write the Infisical project and environment
+# The instance, the project and the environment are playbook policy, not
+# credentials, so this file is managed rather than hand-written.
+- name: Write the Infisical instance, project and environment
   ansible.builtin.template:
-    src: infisical-project.env.j2
-    dest: "{{ tool_developer_infisical_dir }}/project.env"
+    src: infisical-instance.env.j2
+    dest: "{{ tool_developer_infisical_dir }}/instance.env"
     mode: '0644'
+
+# The project and the environment moved into instance.env when the instance
+# joined them. Without this the old file would sit there with stale values.
+- name: Remove the superseded Infisical project file
+  ansible.builtin.file:
+    path: "{{ tool_developer_infisical_dir }}/project.env"
+    state: absent
 
 - name: Read the Infisical credentials file
   ansible.builtin.slurp:

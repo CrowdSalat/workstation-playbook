@@ -45,12 +45,12 @@ Two files under `~/.config/infisical`, with one owner each:
 
 ```
 ~/.config/infisical/auth.env      client id and client secret - entered by the user
-~/.config/infisical/project.env   project and environment - owned by the playbook
+~/.config/infisical/instance.env   instance, project, environment - owned by the playbook
 ```
 
 `auth.env` is created once and never overwritten, so the client secret is
 never a play variable, never in the repository, and never on a command line.
-`project.env` is rewritten on every run from the role variables.
+`instance.env` is rewritten on every run from the role variables.
 
 ```
 ~/.local/libexec/infisical-login-run.sh   the shell helper
@@ -96,6 +96,11 @@ command, and it is refused outright when it is group- or world-readable.
 
 Notes:
 
+- `INFISICAL_DOMAIN` is the base URL of the instance, not the API path: the
+  CLI appends `/api` itself. EU Cloud is `https://eu.infisical.com`, US Cloud
+  is `https://app.infisical.com`. Every call the helper makes carries it,
+  including the project lookup, because a token belongs to one instance and
+  would be rejected by another.
 - `INFISICAL_PROJECT_ID` may be a slug or an id. The API looks a project up
   by id and does not resolve a slug, so the helper resolves a slug with
   `secrets-manager projects get` and caches the result in
@@ -125,12 +130,13 @@ Notes:
 
 Infisical machine identity:
 
-| Variable                             | Default                                     | Description                            |
-| ------------------------------------ | ------------------------------------------- | -------------------------------------- |
-| `tool_developer_infisical_dir`       | `{{ tool_developer_home }}/.config/infisical` | Where the Infisical files live.        |
-| `tool_developer_infisical_project`   | `workstation`                               | Project slug or id to read secrets from. |
-| `tool_developer_infisical_environment` | `development`                             | Environment slug to read secrets from.  |
-| `tool_developer_libexec_dir`         | `{{ tool_developer_home }}/.local/libexec`  | Where the shell helper is installed.    |
+| Variable                               | Default                                     | Description                              |
+| -------------------------------------- | ------------------------------------------- | ---------------------------------------- |
+| `tool_developer_infisical_dir`         | `{{ tool_developer_home }}/.config/infisical` | Where the Infisical files live.          |
+| `tool_developer_infisical_domain`      | `https://eu.infisical.com`                 | Base URL of the Infisical instance.      |
+| `tool_developer_infisical_project`     | `f34cad46-f68d-4652-b79d-f5e6a7bf17f6`    | Project slug or id to read secrets from.  |
+| `tool_developer_infisical_environment` | `dev`                                       | Environment slug to read secrets from.    |
+| `tool_developer_libexec_dir`           | `{{ tool_developer_home }}/.local/libexec`  | Where the shell helper is installed.      |
 
 ## The mise integration model (gist of the design discussion)
 

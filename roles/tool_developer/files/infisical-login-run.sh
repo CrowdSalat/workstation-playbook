@@ -213,6 +213,7 @@ _infisical_resolve_project() {
   local token="$2"
   local value="$3"
   local cache="$4"
+  local domain="$5"
 
   local cached_slug cached_id json id
 
@@ -231,7 +232,10 @@ _infisical_resolve_project() {
     fi
   fi
 
-  json="$(INFISICAL_TOKEN="${token}" "${bin}" secrets-manager projects get "${value}" --output json --silent)" || return 1
+  # The instance matters here: the token belongs to one instance, so a lookup
+  # that went to the default instance would be rejected.
+  json="$(INFISICAL_TOKEN="${token}" INFISICAL_DOMAIN="${domain}" \
+    "${bin}" secrets-manager projects get "${value}" --output json --silent)" || return 1
 
   # The project object carries its own id ahead of the ids of its
   # environments, so the first id in the response is the project's.
@@ -249,7 +253,7 @@ _infisical_resolve_project() {
 infisical-login-run() {
   local conf_dir="${INFISICAL_CONF_DIR:-${HOME}/.config/infisical}"
   local auth_file="${INFISICAL_AUTH_FILE:-${conf_dir}/auth.env}"
-  local project_file="${INFISICAL_PROJECT_FILE:-${conf_dir}/project.env}"
+  local instance_file="${INFISICAL_INSTANCE_FILE:-${conf_dir}/instance.env}"
   local cache_file="${INFISICAL_PROJECT_CACHE:-${HOME}/.cache/infisical/project-id}"
   local bin token client_id client_secret project environment domain project_id
 
@@ -267,15 +271,15 @@ infisical-login-run() {
 
   # The credentials file comes first, so a value set there overrides the one
   # the playbook manages.
-  client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${project_file}")" || client_id=""
-  client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${project_file}")" || client_secret=""
+  client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${instance_file}")" || client_id=""
+  client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${instance_file}")" || client_secret=""
 
   # Ask for what is missing and carry on. A credential that is already there
   # is never asked for again.
   if { [ -z "${client_id}" ] || [ -z "${client_secret}" ]; } && [ -t 0 ]; then
     infisical-setup || return 1
-    client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${project_file}")" || client_id=""
-    client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${project_file}")" || client_secret=""
+    client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${instance_file}")" || client_id=""
+    client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${instance_file}")" || client_secret=""
   fi
 
   # Check the values before calling out: three failed logins lock the machine
@@ -286,12 +290,12 @@ infisical-login-run() {
     return 1
   fi
 
-  project="$(_infisical_setting INFISICAL_PROJECT_ID "${auth_file}" "${project_file}")" || project=""
-  environment="$(_infisical_setting INFISICAL_ENVIRONMENT "${auth_file}" "${project_file}")" || environment=""
-  domain="$(_infisical_setting INFISICAL_DOMAIN "${auth_file}" "${project_file}")" || domain=""
+  project="$(_infisical_setting INFISICAL_PROJECT_ID "${auth_file}" "${instance_file}")" || project=""
+  environment="$(_infisical_setting INFISICAL_ENVIRONMENT "${auth_file}" "${instance_file}")" || environment=""
+  domain="$(_infisical_setting INFISICAL_DOMAIN "${auth_file}" "${instance_file}")" || domain=""
 
   if [ -z "${project}" ]; then
-    printf 'infisical-login-run: set INFISICAL_PROJECT_ID in %s\n' "${project_file}" >&2
+    printf 'infisical-login-run: set INFISICAL_PROJECT_ID in %s\n' "${instance_file}" >&2
     return 1
   fi
 
@@ -312,9 +316,9 @@ infisical-login-run() {
     return 1
   fi
 
-  project_id="$(_infisical_resolve_project "${bin}" "${token}" "${project}" "${cache_file}")" || {
+  project_id="$(_infisical_resolve_project "${bin}" "${token}" "${project}" "${cache_file}" "${domain}")" || {
     printf 'infisical-login-run: could not resolve the project "%s"; give its id in %s instead\n' \
-      "${project}" "${project_file}" >&2
+      "${project}" "${instance_file}" >&2
     return 1
   }
 
