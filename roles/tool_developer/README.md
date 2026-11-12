@@ -64,6 +64,19 @@ infisical-login-run              # log in, export INFISICAL_TOKEN
 infisical-login-run -- <command> # log in and run <command> with the secrets injected
 ```
 
+The helper is sourced, not run: it defines functions, so running it as a
+script would define them in a shell that then exits. It says so if you try:
+
+```console
+$ ~/.local/libexec/infisical-login-run.sh
+infisical-login-run.sh defines shell functions; source it instead of running it:
+  . /home/user/.local/libexec/infisical-login-run.sh
+```
+
+Every interactive shell already sources it, so `infisical-login-run` is
+there without any sourcing of your own. To pick it up in a shell that is
+already open, source the rc file or the helper by hand.
+
 The playbook cannot ask for the credentials itself: ansible-core has no module
 that reads from a terminal (`pause` explicitly does not return user input).
 The prompt lives in the shell helper instead, which is the one place with a

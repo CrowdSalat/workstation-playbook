@@ -14,6 +14,28 @@
 # the client secret are handed to the CLI through the environment, so they
 # never appear in a command line, in the shell history, or in the repository.
 
+# This file defines shell functions, so it has to be sourced: run as a script,
+# the functions would go away with that shell and nothing would happen. Say so
+# rather than appearing to do nothing.
+#
+# bash: BASH_SOURCE is the file being read, $0 is what was run.
+# zsh: $0 becomes the sourced file, ZSH_ARGZERO keeps the original argv[0].
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+  if [ "${BASH_SOURCE[0]}" = "${0}" ]; then _infisical_sourced=0; else _infisical_sourced=1; fi
+elif [ -n "${ZSH_ARGZERO:-}" ]; then
+  if [ "${ZSH_ARGZERO}" = "${0}" ]; then _infisical_sourced=0; else _infisical_sourced=1; fi
+else
+  _infisical_sourced=1
+fi
+
+if [ "${_infisical_sourced}" -eq 0 ]; then
+  printf '%s\n' "infisical-login-run.sh defines shell functions; source it instead of running it:" >&2
+  printf '%s\n' "  . ${BASH_SOURCE[0]:-$0}" >&2
+  exit 1
+fi
+
+unset _infisical_sourced
+
 # Resolve the infisical binary.
 #
 # A clean environment (cron, a daemon, a non-interactive exec) has neither the
