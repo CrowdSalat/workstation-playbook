@@ -35,11 +35,11 @@ tool_developer_pi_extensions:
 tool_developer_infisical_dir: "{{ tool_developer_home }}/.config/infisical"
 
 # The project the machine identity reads secrets from, and the environment it
-# reads them from. The project may be a slug or an id; the API takes an id,
-# so the helper resolves a slug to its id once and caches the result. The
+# reads them from. The project may be a slug or an id; the API takes an id, so
+# the helper resolves a slug to its id once and caches the result. The
 # environment is a slug, not a display name.
-tool_developer_infisical_project: workstation
-tool_developer_infisical_environment: development
+tool_developer_infisical_project: f34cad46-f68d-4652-b79d-f5e6a7bf17f6
+tool_developer_infisical_environment: dev
 
 # User-scoped helper directory. The helper is sourced by the rc files, so it
 # does not need to be on PATH.

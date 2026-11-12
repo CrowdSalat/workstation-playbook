@@ -104,6 +104,82 @@ _infisical_setting() {
   return 1
 }
 
+# Write a KEY=value setting into the credentials file.
+#
+# The file is written through a temporary file and renamed into place, so a
+# reader never sees a half-written file and the mode stays 0600. The value is
+# written out as it is, so a secret may contain anything.
+_infisical_set_setting() {
+  local file="$1"
+  local key="$2"
+  local value="$3"
+  local tmp line found
+
+  [ -n "${value}" ] || return 1
+
+  tmp="$(mktemp "${file}.XXXXXX")" || return 1
+  chmod 0600 "${tmp}" || { rm -f "${tmp}"; return 1; }
+
+  found=0
+  {
+    if [ -f "${file}" ]; then
+      while IFS= read -r line || [ -n "${line}" ]; do
+        case "${line}" in
+          "${key}"=*)
+            printf '%s=%s\n' "${key}" "${value}"
+            found=1
+            ;;
+          *) printf '%s\n' "${line}" ;;
+        esac
+      done <"${file}"
+    fi
+    [ "${found}" -eq 1 ] || printf '%s=%s\n' "${key}" "${value}"
+  } >"${tmp}" || { rm -f "${tmp}"; return 1; }
+
+  mv -f "${tmp}" "${file}" || { rm -f "${tmp}"; return 1; }
+  chmod 0600 "${file}"
+}
+
+# Enter the machine identity credentials that are missing.
+#
+# This runs in the user's shell, so it is the one place that can ask for
+# input: a playbook module has no terminal to read from. A credential that is
+# already there is not asked for again.
+infisical-setup() {
+  local conf_dir="${INFISICAL_CONF_DIR:-${HOME}/.config/infisical}"
+  local auth_file="${INFISICAL_AUTH_FILE:-${conf_dir}/auth.env}"
+  local client_id client_secret
+
+  if [ ! -t 0 ]; then
+    printf 'infisical-setup: there is no terminal to read from; fill in %s by hand\n' \
+      "${auth_file}" >&2
+    return 1
+  fi
+
+  if [ -z "$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}")" ]; then
+    printf 'Infisical machine identity client id: '
+    read -r client_id || client_id=""
+    if [ -z "${client_id}" ]; then
+      printf '\nthe client id is needed; nothing was written\n' >&2
+      return 1
+    fi
+    _infisical_set_setting "${auth_file}" INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${client_id}" || return 1
+  fi
+
+  if [ -z "$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}")" ]; then
+    printf 'Infisical machine identity client secret: '
+    read -rs client_secret || client_secret=""
+    printf '\n'
+    if [ -z "${client_secret}" ]; then
+      printf 'the client secret is needed; nothing was written\n' >&2
+      return 1
+    fi
+    _infisical_set_setting "${auth_file}" INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${client_secret}" || return 1
+  fi
+
+  printf 'Infisical machine identity credentials written to %s\n' "${auth_file}"
+}
+
 # Resolve a project slug to the project id.
 #
 # INFISICAL_PROJECT_ID is a project id: the API looks the project up by id
@@ -171,6 +247,14 @@ infisical-login-run() {
   # the playbook manages.
   client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${project_file}")" || client_id=""
   client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${project_file}")" || client_secret=""
+
+  # Ask for what is missing and carry on. A credential that is already there
+  # is never asked for again.
+  if { [ -z "${client_id}" ] || [ -z "${client_secret}" ]; } && [ -t 0 ]; then
+    infisical-setup || return 1
+    client_id="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_ID "${auth_file}" "${project_file}")" || client_id=""
+    client_secret="$(_infisical_setting INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET "${auth_file}" "${project_file}")" || client_secret=""
+  fi
 
   # Check the values before calling out: three failed logins lock the machine
   # identity out for five minutes.

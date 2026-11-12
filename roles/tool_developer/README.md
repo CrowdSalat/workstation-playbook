@@ -44,7 +44,7 @@ to a `package_manager_*` role; it is the self-contained mise setup.
 Two files under `~/.config/infisical`, with one owner each:
 
 ```
-~/.config/infisical/auth.env      client id and client secret - written by hand
+~/.config/infisical/auth.env      client id and client secret - entered by the user
 ~/.config/infisical/project.env   project and environment - owned by the playbook
 ```
 
@@ -59,9 +59,18 @@ never a play variable, never in the repository, and never on a command line.
 The rc files get one line that sources the helper, which defines:
 
 ```bash
+infisical-setup                 # ask for the credentials that are missing
 infisical-login-run              # log in, export INFISICAL_TOKEN
 infisical-login-run -- <command> # log in and run <command> with the secrets injected
 ```
+
+The playbook cannot ask for the credentials itself: ansible-core has no module
+that reads from a terminal (`pause` explicitly does not return user input).
+The prompt lives in the shell helper instead, which is the one place with a
+terminal. `infisical-setup` asks for the client id and the client secret and
+writes them to `auth.env`; `infisical-login-run` asks for whatever is still
+missing the first time it runs. A credential that is already there is never
+asked for again, so a re-run does not stop on a prompt.
 
 `infisical-login-run` hands the credentials to the CLI through
 `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`
@@ -90,6 +99,8 @@ Notes:
   `auth.env`, and the next `infisical-login-run` picks it up.
 - A clean environment (cron, a daemon) has no mise activation on `PATH`; the
   helper falls back to the mise install path.
+- Without a terminal the helper says which file to fill in rather than
+  waiting for input that will never come.
 
 ## Variables
 

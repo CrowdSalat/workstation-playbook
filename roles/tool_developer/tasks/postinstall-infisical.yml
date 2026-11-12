@@ -5,10 +5,9 @@
 # the machine identity configuration: the credentials file, the shell helper
 # that authenticates with it, and the rc wiring.
 #
-# The credentials file is written by hand, out of band. The playbook creates
-# it, keeps its permissions, and never overwrites it, so the client secret is
-# never a play variable, never in the repository, and never on a command line.
-
+# The credentials file is written by hand or filled in from the prompt the
+# playbook shows. The playbook never overwrites a value that is already there.
+#
 - name: Ensure the Infisical configuration directory exists
   ansible.builtin.file:
     path: "{{ tool_developer_infisical_dir }}"
@@ -37,6 +36,24 @@
     dest: "{{ tool_developer_infisical_dir }}/project.env"
     mode: '0644'
 
+- name: Read the Infisical credentials file
+  ansible.builtin.slurp:
+    src: "{{ tool_developer_infisical_dir }}/auth.env"
+  register: tool_developer_infisical_auth_read
+
+- name: Collect the Infisical credentials file content
+  ansible.builtin.set_fact:
+    tool_developer_infisical_auth_content: "{{ tool_developer_infisical_auth_read.content | b64decode }}"
+
+# A credential that is already there is never asked for again, so a re-run
+# does not stop on a prompt.
+- name: Work out which Infisical credentials are still missing
+  ansible.builtin.set_fact:
+    tool_developer_infisical_needs_client_id: >-
+      {{ not (tool_developer_infisical_auth_content is search('(?m)^INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=.+$')) }}
+    tool_developer_infisical_needs_client_secret: >-
+      {{ not (tool_developer_infisical_auth_content is search('(?m)^INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=.+$')) }}
+
 - name: Ensure the local libexec directory exists
   ansible.builtin.file:
     path: "{{ tool_developer_libexec_dir }}"
@@ -62,19 +79,37 @@
   loop_control:
     loop_var: rc_file
 
-- name: Explain the remaining Infisical machine identity setup
+- name: Explain the Infisical machine identity setup
   ansible.builtin.debug:
     msg: |-
-      Infisical machine identity is wired up, but the credentials still need to
-      be filled in:
+      Infisical machine identity is wired up.
 
-        1. In Infisical, open Access Control -> Machine Identities, create an
-           identity with the Universal Auth method, and add it to the project
-           it should read secrets from. One identity per host is the rule.
-        2. Fill in the client id and the client secret in:
-             {{ tool_developer_infisical_dir }}/auth.env
-           The playbook creates that file and never overwrites it.
+      {% if tool_developer_infisical_needs_client_id | bool
+         or tool_developer_infisical_needs_client_secret | bool %}
+      The credentials still have to be entered:
 
+        Where:
+          {{ tool_developer_infisical_dir }}/auth.env
+
+        What goes in it:
+          INFISICAL_UNIVERSAL_AUTH_CLIENT_ID      the client id of the machine identity
+          INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET  the client secret of that identity
+
+        How to get them: in Infisical, open Access Control -> Machine
+        Identities, create an identity with the Universal Auth method, and add
+        it to the project it should read secrets from. One identity per host is
+        the rule.
+
+        How to enter them: run this in a shell, and it asks for the two values
+        and writes them to the file above:
+
+          infisical-setup
+
+        `infisical-login-run` asks for them too, the first time you run it.
+
+      {% else %}
+      The machine identity credentials are in place.
+      {% endif %}
       The project ({{ tool_developer_infisical_project }}) and the environment
       ({{ tool_developer_infisical_environment }}) are set by the playbook.
 
