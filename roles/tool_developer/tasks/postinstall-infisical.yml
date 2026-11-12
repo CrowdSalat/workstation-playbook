@@ -1,0 +1,72 @@
+---
+# Machine identity setup for the Infisical CLI.
+#
+# The CLI itself is installed by mise (see files/config.toml). This file owns
+# the machine identity configuration: the credentials file, the shell helper
+# that authenticates with it, and the rc wiring.
+#
+# The credentials file is written by hand, out of band. The playbook creates
+# it, keeps its permissions, and never overwrites it, so the client secret is
+# never a play variable, never in the repository, and never on a command line.
+
+- name: Ensure the Infisical configuration directory exists
+  ansible.builtin.file:
+    path: "{{ tool_developer_infisical_dir }}"
+    state: directory
+    mode: '0700'
+
+# Never overwrite: the file holds the client secret, and the playbook has no
+# business rewriting a value the user put there.
+- name: Create the Infisical credentials file when missing
+  ansible.builtin.copy:
+    src: infisical-auth.env
+    dest: "{{ tool_developer_infisical_dir }}/auth.env"
+    mode: '0600'
+    force: false
+
+- name: Restrict the Infisical credentials file permissions
+  ansible.builtin.file:
+    path: "{{ tool_developer_infisical_dir }}/auth.env"
+    mode: '0600'
+
+- name: Ensure the local libexec directory exists
+  ansible.builtin.file:
+    path: "{{ tool_developer_libexec_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Deploy the Infisical shell helper
+  ansible.builtin.copy:
+    src: infisical-login-run.sh
+    dest: "{{ tool_developer_libexec_dir }}/infisical-login-run.sh"
+    mode: '0644'
+
+- name: Load the Infisical shell helper from the interactive rc files
+  ansible.builtin.blockinfile:
+    path: "{{ rc_file.path }}"
+    marker: "# {mark} ANSIBLE MANAGED - infisical"
+    block: |
+      if [ -r "{{ tool_developer_libexec_dir }}/infisical-login-run.sh" ]; then
+        . "{{ tool_developer_libexec_dir }}/infisical-login-run.sh"
+      fi
+    create: true
+  loop: "{{ shell_rc_files | default([]) }}"
+  loop_control:
+    loop_var: rc_file
+
+- name: Explain the remaining Infisical machine identity setup
+  ansible.builtin.debug:
+    msg: |-
+      Infisical machine identity is wired up, but the credentials still need to
+      be filled in:
+
+        1. In Infisical, open Access Control -> Machine Identities, create an
+           identity with the Universal Auth method, and add it to the project
+           it should read secrets from. One identity per host is the rule.
+        2. Fill in the client id, the client secret, and the project id in:
+             {{ tool_developer_infisical_dir }}/auth.env
+           The playbook creates that file and never overwrites it.
+
+      Then, in a shell:
+        infisical-login-run              log in and export INFISICAL_TOKEN
+        infisical-login-run -- <cmd>     run <cmd> with the secrets injected

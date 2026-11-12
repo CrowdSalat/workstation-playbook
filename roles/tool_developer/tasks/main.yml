@@ -10,3 +10,6 @@
 
 - name: Configure pi after mise install
   ansible.builtin.include_tasks: postinstall-pi.yml
+
+- name: Configure the Infisical machine identity after mise install
+  ansible.builtin.include_tasks: postinstall-infisical.yml

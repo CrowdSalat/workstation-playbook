@@ -35,6 +35,49 @@ to a `package_manager_*` role; it is the self-contained mise setup.
   (`pi = "latest"`, native binary, no Node needed). It ensures `~/.pi/agent`
   (the pi detector for `config_agents_harnesses`) and installs the extensions
   listed in `tool_developer_pi_extensions`.
+- Postinstall (`tasks/postinstall-infisical.yml`): configures the Infisical
+  machine identity. `infisical` comes from mise (`infisical = "latest"` in
+  `files/config.toml`); this task owns everything else.
+
+## Infisical machine identity
+
+The credentials live in one file, `~/.config/infisical/auth.env`, written by
+hand and never touched by the playbook. The playbook creates it, keeps its
+mode at 0600, and installs the helper that reads it.
+
+```
+~/.config/infisical/auth.env            client id, secret, project id, env
+~/.local/libexec/infisical-login-run.sh the shell helper
+```
+
+The rc files get one line that sources the helper, which defines:
+
+```bash
+infisical-login-run              # log in, export INFISICAL_TOKEN
+infisical-login-run -- <command> # log in and run <command> with the secrets injected
+```
+
+`infisical-login-run` hands the credentials to the CLI through
+`INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`
+rather than through `--client-id`/`--client-secret`, so they never appear in
+`ps` output. The access token it mints lives in the shell environment in the
+first form, and only in the child process environment in the second.
+
+The auth file is parsed, not sourced, so a line in it can never run a
+command, and it is refused outright when it is group- or world-readable.
+
+Notes:
+
+- The client id and the client secret are long-lived; the access token they
+  buy is short-lived and is minted fresh on every call, so nothing has to be
+  restarted when a token expires.
+- Three failed logins lock a machine identity out for five minutes, which is
+  why the helper checks that both values are set before it calls out.
+- One machine identity per host is the rule.
+- Rotating the client secret: change it in Infisical, change it in
+  `auth.env`, and the next `infisical-login-run` picks it up.
+- A clean environment (cron, a daemon) has no mise activation on `PATH`; the
+  helper falls back to the mise install path.
 
 ## Variables
 
@@ -43,6 +86,13 @@ to a `package_manager_*` role; it is the self-contained mise setup.
 | `tool_developer_home`          | `{{ ansible_facts['env']['HOME'] }}`        | Home to wire shell files under.       |
 | `tool_developer_mise_upgrade`  | `true`                                      | Upgrade installed tools on each run.  |
 | `tool_developer_pi_extensions` | `[npm:@ssweens/pi-vertex, npm:pi-lmstudio]` | Extensions installed by `pi install`. |
+
+Infisical machine identity:
+
+| Variable                        | Default                                     | Description                              |
+| ------------------------------- | ------------------------------------------- | ---------------------------------------- |
+| `tool_developer_infisical_dir` | `{{ tool_developer_home }}/.config/infisical` | Where the credentials file lives.       |
+| `tool_developer_libexec_dir`   | `{{ tool_developer_home }}/.local/libexec`  | Where the shell helper is installed.     |
 
 ## The mise integration model (gist of the design discussion)
 

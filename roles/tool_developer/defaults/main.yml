@@ -25,3 +25,15 @@ tool_developer_mise_upgrade: true
 tool_developer_pi_extensions:
   - "npm:@ssweens/pi-vertex"
   - "npm:pi-lmstudio"
+
+# Infisical machine identity.
+#
+# The CLI is installed by mise (see files/config.toml). The configuration
+# lives in its own directory: the credentials file is read by the shell
+# helper, which authenticates with it and never puts the secret on a command
+# line.
+tool_developer_infisical_dir: "{{ tool_developer_home }}/.config/infisical"
+
+# User-scoped helper directory. The helper is sourced by the rc files, so it
+# does not need to be on PATH.
+tool_developer_libexec_dir: "{{ tool_developer_home }}/.local/libexec"
