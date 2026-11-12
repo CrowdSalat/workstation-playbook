@@ -69,17 +69,25 @@
 
 - name: Deploy the Infisical shell helper
   ansible.builtin.copy:
-    src: infisical-login-run.sh
-    dest: "{{ tool_developer_libexec_dir }}/infisical-login-run.sh"
+    src: infisical.sh
+    dest: "{{ tool_developer_libexec_dir }}/infisical.sh"
     mode: '0644'
+
+# The helper was renamed when the token moved from a per-call mint to a
+# cached one. Without this the old file would sit there with stale logic.
+- name: Remove the superseded Infisical shell helper
+  ansible.builtin.file:
+    path: "{{ tool_developer_libexec_dir }}/infisical-login-run.sh"
+    state: absent
 
 - name: Load the Infisical shell helper from the interactive rc files
   ansible.builtin.blockinfile:
     path: "{{ rc_file.path }}"
     marker: "# {mark} ANSIBLE MANAGED - infisical"
     block: |
-      if [ -r "{{ tool_developer_libexec_dir }}/infisical-login-run.sh" ]; then
-        . "{{ tool_developer_libexec_dir }}/infisical-login-run.sh"
+      if [ -r "{{ tool_developer_libexec_dir }}/infisical.sh" ]; then
+        . "{{ tool_developer_libexec_dir }}/infisical.sh"
+        infisical-token
       fi
     create: true
   loop: "{{ shell_rc_files | default([]) }}"

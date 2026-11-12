@@ -1,6 +1,6 @@
 ---
 name: infisical-remote-secrets
-description: "Use when a service on a remote Linux host (systemd unit, podman Quadlet, Ansible-managed server) or on the local workstation needs a secret that is not in the repository - adding, wiring, rotating or revoking it. Trigger keywords: secret, secrets, credential, credentials, password, api key, access key, token, infisical, vault, env file, environment file, systemd credential, quadlet, rotate secret."
+description: "Use when a service - a systemd unit, a podman Quadlet, or an Ansible-managed server - needs a secret that is not in the repository - adding, wiring, rotating or revoking it. Trigger keywords: secret, secrets, credential, credentials, password, api key, access key, token, infisical, vault, env file, environment file, systemd credential, quadlet, rotate secret."
 ---
 
 # Infisical secrets for remote services
@@ -65,7 +65,7 @@ ExecStopPost=-/usr/bin/rm -f %t/<app>.env
 
 The generated command line is `podman run ... --env NAME1 --env NAME2 <image>` — names only, no values. `EnvironmentFile=` in `[Container]` is a **different** directive (it becomes podman's `--env-file`); keep the secrets file in `[Service]`.
 
-## Shape C — the local workstation
+## Shape C — a service on the local workstation
 
 Same pattern, different plumbing. The workstation is interactive, so the token is handed to a **process** rather than written into a unit file.
 

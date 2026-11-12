@@ -53,68 +53,83 @@ never a play variable, never in the repository, and never on a command line.
 `instance.env` is rewritten on every run from the role variables.
 
 ```
-~/.local/libexec/infisical-login-run.sh   the shell helper
+~/.local/libexec/infisical.sh   the shell helper
 ```
 
-The rc files get one line that sources the helper, which defines:
+The rc files get one line that sources the helper and asks it for the token:
 
 ```bash
-infisical-setup                 # ask for the credentials that are missing
-infisical-login-run              # log in, export INFISICAL_TOKEN
-infisical-login-run -- <command> # log in and run <command> with the secrets injected
+if [ -r "/home/user/.local/libexec/infisical.sh" ]; then
+  . "/home/user/.local/libexec/infisical.sh"
+  infisical-token
+fi
+```
+
+The helper defines:
+
+```bash
+infisical-setup   # ask for the credentials that are missing
+infisical-token   # put a valid access token in the environment
+```
+
+Once the token is in the environment, the plain Infisical CLI is all that is
+needed:
+
+```bash
+infisical run -- npm start
+infisical secrets-manager secrets get NAME --plain --silent
 ```
 
 The helper is sourced, not run: it defines functions, so running it as a
 script would define them in a shell that then exits. It says so if you try:
 
 ```console
-$ ~/.local/libexec/infisical-login-run.sh
-infisical-login-run.sh defines shell functions; source it instead of running it:
-  . /home/user/.local/libexec/infisical-login-run.sh
+$ ~/.local/libexec/infisical.sh
+infisical.sh defines shell functions; source it instead of running it:
+  . /home/user/.local/libexec/infisical.sh
 ```
 
-Every interactive shell already sources it, so `infisical-login-run` is
-there without any sourcing of your own. To pick it up in a shell that is
-already open, source the rc file or the helper by hand.
+Every interactive shell already sources it, so `infisical` works with no
+sourcing of your own. To pick it up in a shell that is already open, source
+the rc file or the helper by hand.
 
 The playbook cannot ask for the credentials itself: ansible-core has no module
 that reads from a terminal (`pause` explicitly does not return user input).
 The prompt lives in the shell helper instead, which is the one place with a
 terminal. `infisical-setup` asks for the client id and the client secret and
-writes them to `auth.env`; `infisical-login-run` asks for whatever is still
-missing the first time it runs. A credential that is already there is never
-asked for again, so a re-run does not stop on a prompt.
+writes them to `auth.env`. A credential that is already there is never asked
+for again, so a re-run does not stop on a prompt.
 
-`infisical-login-run` hands the credentials to the CLI through
+The helper hands the credentials to the CLI through
 `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`
 rather than through `--client-id`/`--client-secret`, so they never appear in
-`ps` output. The access token it mints lives in the shell environment in the
-first form, and only in the child process environment in the second.
+`ps` output.
 
 The auth file is parsed, not sourced, so a line in it can never run a
 command, and it is refused outright when it is group- or world-readable.
+
+The token is cached in `~/.cache/infisical/token` (0600) and refreshed when
+it expires, so a shell start costs a file read rather than an API call. The
+expiry comes from the token's own `exp` claim: the token is a JWT, so its
+lifetime is known without asking. A failed refresh is reported on stderr and
+never stops the shell.
 
 Notes:
 
 - `INFISICAL_DOMAIN` is the base URL of the instance, not the API path: the
   CLI appends `/api` itself. EU Cloud is `https://eu.infisical.com`, US Cloud
-  is `https://app.infisical.com`. Every call the helper makes carries it,
-  including the project lookup, because a token belongs to one instance and
-  would be rejected by another.
+  is `https://app.infisical.com`.
 - `INFISICAL_PROJECT_ID` may be a slug or an id. The API looks a project up
-  by id and does not resolve a slug, so the helper resolves a slug with
-  `secrets-manager projects get` and caches the result in
-  `~/.cache/infisical/project-id`. The id of a project does not change, so
-  that costs one extra call, once.
+  by id and does not resolve a slug, so a slug has to be resolved with
+  `secrets-manager projects get` first.
 - The environment is a slug, not a display name.
 - The client id and the client secret are long-lived; the access token they
-  buy is short-lived and is minted fresh on every call, so nothing has to be
-  restarted when a token expires.
+  buy is short-lived and is refreshed when it expires.
 - Three failed logins lock a machine identity out for five minutes, which is
   why the helper checks that both values are set before it calls out.
 - One machine identity per host is the rule.
 - Rotating the client secret: change it in Infisical, change it in
-  `auth.env`, and the next `infisical-login-run` picks it up.
+  `auth.env`, and the next new shell picks it up.
 - A clean environment (cron, a daemon) has no mise activation on `PATH`; the
   helper falls back to the mise install path.
 - Without a terminal the helper says which file to fill in rather than
