@@ -1,7 +1,7 @@
 # Ghostty Terminal Configuration
 
 # theme
-theme = dark:Catppuccin Frappe,light:Catppuccin Latte
+theme = dark:Catppuccin Frappe,light:Tinacious Design Light
 
 # Split visualization
 split-divider-color = #808080
