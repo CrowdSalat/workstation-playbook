@@ -5,6 +5,7 @@
 [tools]
 argocd = "latest"
 bat = "latest"
+entire = "latest"
 fd = "latest"
 gh = "latest"
 go = "latest"
